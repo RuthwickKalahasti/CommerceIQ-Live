@@ -1,5 +1,6 @@
-﻿from pathlib import Path
+from pathlib import Path
 import json
+import os
 
 import numpy as np
 import pandas as pd
@@ -729,15 +730,22 @@ def delivery_risk():
         })
     )
 
-    fig = px.histogram(
-        predictions,
-        x="risk_score",
-        color="actual_outcome",
-        nbins=35,
-        barmode="overlay",
-        opacity=0.65,
-        title="Historical holdout risk scores"
-    )
+    public = os.getenv("COMMERCEIQ_PUBLIC") == "1"
+    if public:
+        histogram = predictions.groupby(["risk_score", "actual_outcome"], as_index=False)["observation_count"].sum()
+        fig = px.bar(histogram, x="risk_score", y="observation_count",
+                     color="actual_outcome", barmode="overlay", opacity=0.65,
+                     title="Historical holdout risk scores (35 bins)")
+    else:
+        fig = px.histogram(
+            predictions,
+            x="risk_score",
+            color="actual_outcome",
+            nbins=35,
+            barmode="overlay",
+            opacity=0.65,
+            title="Historical holdout risk scores"
+        )
 
     fig.add_vline(
         x=metadata["classification_threshold"],
@@ -833,18 +841,18 @@ def delivery_risk():
     metric_row([
         {
             "label": "Matching orders",
-            "value": number(len(subset))
+            "value": number(int(subset["observation_count"].sum()) if public else len(subset))
         },
         {
             "label": "Actual late orders",
             "value": number(
-                subset["actual_late"].sum()
+                (subset["actual_late"] * subset["observation_count"]).sum() if public else subset["actual_late"].sum()
             )
         },
         {
             "label": "Flagged orders",
             "value": number(
-                subset["predicted_late"].sum()
+                (subset["predicted_late"] * subset["observation_count"]).sum() if public else subset["predicted_late"].sum()
             )
         }
     ])
@@ -855,57 +863,69 @@ def delivery_risk():
 
     else:
 
-        state_summary = (
-            subset.groupby(
-                "customer_state",
-                as_index=False
-            )
-            .agg(
-                orders=("actual_late", "size"),
-                actual_late_orders=(
-                    "actual_late", "sum"
-                ),
-                flagged_orders=(
-                    "predicted_late", "sum"
-                ),
-                mean_risk_score=(
-                    "risk_score", "mean"
+        if public:
+            weighted = subset.assign(
+                orders=subset["observation_count"],
+                actual_late_orders=subset["actual_late"] * subset["observation_count"],
+                flagged_orders=subset["predicted_late"] * subset["observation_count"])
+            state_summary = weighted.groupby("customer_state", as_index=False)[
+                ["orders", "actual_late_orders", "flagged_orders", "score_sum"]].sum()
+            state_summary["mean_risk_score"] = state_summary.pop("score_sum") / state_summary["orders"]
+        else:
+            state_summary = (
+                subset.groupby(
+                    "customer_state",
+                    as_index=False
+                )
+                .agg(
+                    orders=("actual_late", "size"),
+                    actual_late_orders=(
+                        "actual_late", "sum"
+                    ),
+                    flagged_orders=(
+                        "predicted_late", "sum"
+                    ),
+                    mean_risk_score=(
+                        "risk_score", "mean"
+                    )
                 )
             )
-        )
 
         display_table(
             state_summary,
             "ml_delivery_state_export"
         )
 
-        preview = subset.sort_values(
-            "risk_score",
-            ascending=False
-        ).drop(
-            columns=["order_id"],
-            errors="ignore"
-        )
-
-        with st.expander(
-            "Highest-risk historical observations"
-        ):
-
-            st.dataframe(
-                preview.head(100),
-                width="stretch",
-                hide_index=True
+        if public:
+            st.caption("Individual order observations are not distributed in the public version. Aggregate state data can be downloaded.")
+        else:
+            preview = subset.sort_values(
+                "risk_score",
+                ascending=False
+            ).drop(
+                columns=["order_id"],
+                errors="ignore"
             )
 
-            st.download_button(
-                "Download matching observations",
-                data=preview.to_csv(
-                    index=False
-                ).encode("utf-8"),
-                file_name="commerceiq_risk_observations.csv",
-                mime="text/csv",
-                key="ml_risk_observation_export"
-            )
+            with st.expander(
+                "Highest-risk historical observations"
+            ):
+
+                st.dataframe(
+                    preview.head(100),
+                    width="stretch",
+                    hide_index=True
+                )
+
+                st.download_button(
+                    "Download matching observations",
+                    data=preview.to_csv(
+                        index=False
+                    ).encode("utf-8"),
+                    file_name="commerceiq_risk_observations.csv",
+                    mime="text/csv",
+                    key="ml_risk_observation_export"
+                )
 
     with st.expander("Validation model comparison"):
         display_table(

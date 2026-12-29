@@ -47,7 +47,8 @@ class CommerceIQMCPClient:
             key: os.environ[key]
             for key in (
                 "POSTGRES_HOST",
-                "POSTGRES_PORT"
+                "POSTGRES_PORT", "POSTGRES_DB", "POSTGRES_SSLMODE",
+                "AI_DB_USER", "AI_DB_PASSWORD"
             )
             if key in os.environ
         }

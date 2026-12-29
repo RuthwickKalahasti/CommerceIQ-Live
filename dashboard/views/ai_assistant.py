@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from dotenv import dotenv_values
 import json
 import time
+import os
 
 import pandas as pd
 import plotly.express as px
@@ -424,7 +425,7 @@ def render(filters=None):
     c2.metric("MCP tools", "4")
     c3.metric("Database access", "Read-only")
 
-    configured_model = dotenv_values(
+    configured_model = os.getenv("AI_MODEL") or dotenv_values(
         ROOT / ".env.ai"
     ).get("AI_MODEL") or "Not configured"
 
@@ -434,6 +435,12 @@ def render(filters=None):
         "Retrieval: TF-IDF knowledge base"
     )
 
+    public = os.getenv("COMMERCEIQ_PUBLIC") == "1"
+    if public:
+        st.caption("Public AI: up to 3 questions per session-hour; shared budget of 4 provider calls/minute and 30/day, including retries. Provider free quota may be lower.")
+        if not os.getenv("GEMINI_API_KEY"):
+            st.warning("Live Gemini has not been configured for this deployment.")
+            return
     if "commerceiq_ai_messages" not in st.session_state:
 
         st.session_state.commerceiq_ai_messages = []
@@ -511,6 +518,14 @@ def render(filters=None):
 
         st.session_state.commerceiq_ai_pending = None
 
+        if public:
+            now = time.time()
+            recent = [t for t in st.session_state.get("public_ai_times", []) if t > now - 3600]
+            if len(recent) >= 3:
+                st.warning("This session has reached its hourly AI question limit.")
+                return
+            st.session_state.public_ai_times = recent + [now]
+
         with st.chat_message("user"):
 
             st.write(question)
@@ -534,7 +549,7 @@ def render(filters=None):
                         "status": "error",
                         "answer": (
                             "The assistant is temporarily unavailable. "
-                            "Check the local service configuration."
+                            "The public quota or service availability may be limiting requests."
                         ),
                         "trace": [],
                         "usage": []

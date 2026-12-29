@@ -83,3 +83,8 @@ reports/release/dashboard_polish_metadata.json
 
 # Generated reports retained locally
 /reports/
+
+# Cloud deployment secrets and runtime cache
+cloud-secrets.toml
+*.sqlite
+*.sqlite-journal

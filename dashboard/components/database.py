@@ -1,9 +1,10 @@
-﻿from pathlib import Path
+from pathlib import Path
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, text, URL
 import streamlit as st
 import pandas as pd
 import os
+import certifi
 
 ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(ROOT / ".env")
@@ -24,11 +25,14 @@ def get_engine():
     return create_engine(
         url,
         pool_pre_ping=True,
-        pool_size=5,
-        max_overflow=5,
+        pool_size=2,
+        max_overflow=2,
         pool_recycle=1800,
         connect_args={
-            "options": "-c statement_timeout=30000"
+            "options": "-c statement_timeout=30000",
+            "sslmode": os.getenv("POSTGRES_SSLMODE", "prefer"),
+            "connect_timeout": 10,
+            **({"sslrootcert": certifi.where()} if os.getenv("POSTGRES_SSLMODE") == "verify-full" else {})
         }
     )
 

@@ -9,6 +9,7 @@ import time
 import uuid
 
 import psycopg
+import certifi
 from dotenv import dotenv_values
 from psycopg.rows import dict_row
 
@@ -66,11 +67,11 @@ class SecureQueryEngine:
             ROOT / ".env.ai"
         )
 
-        for config in (
-            self.database_config,
-            self.ai_config
+        for config, keys in (
+            (self.database_config, ("POSTGRES_HOST", "POSTGRES_PORT", "POSTGRES_DB", "POSTGRES_SSLMODE")),
+            (self.ai_config, ("AI_DB_USER", "AI_DB_PASSWORD"))
         ):
-            for key in config:
+            for key in keys:
                 if key in os.environ:
                     config[key] = os.environ[key]
 
@@ -84,7 +85,9 @@ class SecureQueryEngine:
             dbname=self.database_config["POSTGRES_DB"],
             user=self.ai_config["AI_DB_USER"],
             password=self.ai_config["AI_DB_PASSWORD"],
-            connect_timeout=5,
+            connect_timeout=10,
+            sslmode=self.database_config.get("POSTGRES_SSLMODE", "prefer"),
+            **({"sslrootcert": certifi.where()} if self.database_config.get("POSTGRES_SSLMODE") == "verify-full" else {}),
             row_factory=dict_row
         )
 

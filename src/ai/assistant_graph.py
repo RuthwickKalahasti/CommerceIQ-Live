@@ -285,7 +285,7 @@ class CommerceIQAssistant:
             return self.update(
                 state,
                 "classify",
-                error="Intent classification unavailable."
+                error="Intent classification unavailable (provider failure or public AI quota)."
             )
 
     def schema(self, state):
@@ -361,7 +361,7 @@ class CommerceIQAssistant:
                 attempts=attempts,
                 usage=usage,
                 status="provider_error",
-                error="SQL generation unavailable."
+                error="SQL generation unavailable (provider failure or public AI quota)."
             )
 
         if not plan.sql.strip():

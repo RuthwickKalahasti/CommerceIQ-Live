@@ -3,6 +3,8 @@ from dotenv import dotenv_values
 import requests
 import json
 import time
+import os
+from src.ai.public_quota import reserve_attempt
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -17,8 +19,8 @@ class GeminiProvider:
 
         config = dotenv_values(ROOT / ".env.ai")
 
-        self.key = config.get("GEMINI_API_KEY")
-        self.model = config.get("AI_MODEL")
+        self.key = os.getenv("GEMINI_API_KEY") or config.get("GEMINI_API_KEY")
+        self.model = os.getenv("AI_MODEL") or config.get("AI_MODEL")
 
         if not self.key or not self.model:
             raise ProviderError("Gemini configuration missing.")
@@ -62,6 +64,7 @@ class GeminiProvider:
 
             try:
 
+                reserve_attempt()
                 response = requests.post(
                     self.url,
                     headers={

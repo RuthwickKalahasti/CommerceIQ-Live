@@ -54,7 +54,7 @@ else:
 
     st.error(
         "Database connection unavailable. "
-        "Verify the CommerceIQ PostgreSQL container."
+        "Verify the CommerceIQ PostgreSQL configuration."
     )
 
     st.stop()
